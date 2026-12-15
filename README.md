@@ -1,4 +1,4 @@
-# claude-qa-skills
+# qa-skill
 
 [Claude Code](https://claude.com/claude-code) skills for QA work. They turn a ticket into test cases, run them against a real environment (API with curl, a **read-only** Postgres check, UI with playwright-cli), and produce a report backed by evidence.
 
@@ -24,8 +24,8 @@
 Requirements: [Bun](https://bun.sh) 1.2.21 or newer, `curl`, `jq`. Optional: [`playwright-cli`](https://www.npmjs.com/package/@playwright/cli) for UI steps, and [`glab`](https://gitlab.com/gitlab-org/cli) for GitLab issues.
 
 ```sh
-git clone https://github.com/RyaWcksn/claude-qa-skills.git
-cd claude-qa-skills
+git clone https://github.com/RyaWcksn/qa-skill.git
+cd qa-skill
 ./install.sh
 ```
 

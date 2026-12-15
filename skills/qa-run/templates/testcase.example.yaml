@@ -1,0 +1,85 @@
+# Test case format used by run-case.ts.
+# Templates: {{var}} pulls from run vars (saved by earlier steps), the env file, RUN_ID, RUN_TAG.
+# A value that is exactly "{{var}}" keeps the var's type (number stays a number).
+
+id: TC-001
+title: Creating an order stores it as pending and reduces stock
+ticket: "group/project#142"           # optional, for the report
+
+vars:                                 # static values, saved as run vars at the start
+  product_id: 5
+  qty: 2
+
+steps:
+  # Log in and keep the token (vars named *token* are redacted in evidence)
+  - api:
+      name: login
+      method: POST
+      url: /auth/login
+      auth: false
+      body: { email: "{{QA_USER}}", password: "{{QA_PASSWORD}}" }
+      expect: { status: 200, jq: ".token | length > 0" }
+      save: { auth_token: ".token" }
+
+  # Before snapshot: only the rows this case can touch
+  - snapshot:
+      label: stock-before
+      sql: "SELECT id, stock FROM products WHERE id = {{product_id}}"
+
+  - api:
+      name: create-order
+      method: POST
+      url: /orders
+      auth: false
+      headers: { Authorization: "Bearer {{auth_token}}" }
+      body: { product_id: "{{product_id}}", qty: "{{qty}}", note: "{{RUN_TAG}}" }
+      expect:
+        status: 201
+        jq: [".data.id != null", ".data.status == \"pending\""]
+        max_ms: 2000
+      save: { order_id: ".data.id" }
+
+  # DB check; retry covers async workers
+  - db:
+      name: order-row
+      sql: "SELECT status, qty, note FROM orders WHERE id = {{order_id}}"
+      expect:
+        rows: [{ status: pending, qty: 2, note: "{{RUN_TAG}}" }]
+      retry: 3
+      interval: 2
+
+  - snapshot:
+      label: stock-after
+      sql: "SELECT id, stock FROM products WHERE id = {{product_id}}"
+
+  - diff:
+      a: stock-before
+      b: stock-after
+      key: id
+      expect: { added: 0, removed: 0, changed: 1 }
+
+  # Exactly one order row carries this run's tag (no duplicates)
+  - db:
+      name: no-duplicate-orders
+      sql: "SELECT id FROM orders WHERE note = '{{RUN_TAG}}'"
+      expect: { count: 1 }
+      continue_on_fail: true            # keep going even if this fails
+
+  # UI step: the runner pauses here (exit 3); Claude does it with playwright-cli
+  - ui:
+      name: order-visible-in-app
+      goto: "{{APP_URL}}/orders/{{order_id}}"
+      login: true                       # log in as QA_USER first if not logged in
+      do: []                            # natural-language actions, e.g. "click Cancel order"
+      expect_text: ["Pending", "Qty: 2"]
+      screenshot: true
+
+# Always runs after the case (pass or fail). Only touch data created by this run.
+cleanup:
+  - api:
+      name: delete-order
+      method: DELETE
+      url: "/orders/{{order_id}}"
+      auth: false
+      headers: { Authorization: "Bearer {{auth_token}}" }
+      expect: { status: [200, 204, 404] }

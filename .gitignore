@@ -1,0 +1,6 @@
+__pycache__/
+node_modules/
+qa-runs/
+.qa/
+.env*
+.DS_Store
